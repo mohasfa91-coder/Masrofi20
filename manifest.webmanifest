@@ -1,0 +1,17 @@
+{
+  "name": "مصروفي — ميزانية البيت",
+  "short_name": "مصروفي",
+  "description": "ميزانية شهرية للبيت مقسّمة إلى حصص يومية، مع تنبيه عند الإسراف.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "dir": "rtl",
+  "lang": "ar",
+  "background_color": "#ffffff",
+  "theme_color": "#ffe600",
+  "icons": [
+    {"src": "icon-192.png", "sizes": "192x192", "type": "image/png"},
+    {"src": "icon-512.png", "sizes": "512x512", "type": "image/png"},
+    {"src": "icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ]
+}

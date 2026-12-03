@@ -1,0 +1,41 @@
+rules_version = '2';
+
+// قواعد حماية «مصروفي»:
+// لا يقرأ الميزانية المشتركة أو يكتب فيها إلا من كان بريده في قائمة emails،
+// ولا يضيف الأفراد أو يزيلهم إلا صاحب الميزانية.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null
+        && request.auth.token.email != null
+        && request.auth.token.email_verified == true;
+    }
+    function myEmail() {
+      return request.auth.token.email.lower();
+    }
+    function isMember(hid) {
+      return signedIn()
+        && myEmail() in get(/databases/$(database)/documents/households/$(hid)).data.emails;
+    }
+
+    match /households/{hid} {
+      allow read: if signedIn() && myEmail() in resource.data.emails;
+      allow create: if signedIn()
+        && request.resource.data.owner == request.auth.uid
+        && request.resource.data.emails is list
+        && request.resource.data.emails.size() <= 8
+        && myEmail() in request.resource.data.emails;
+      allow update: if signedIn()
+        && resource.data.owner == request.auth.uid
+        && request.resource.data.owner == resource.data.owner
+        && request.resource.data.emails is list
+        && request.resource.data.emails.size() <= 8;
+      allow delete: if false;
+
+      match /{coll}/{docId} {
+        allow read, write: if isMember(hid);
+      }
+    }
+  }
+}
