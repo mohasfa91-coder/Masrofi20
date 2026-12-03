@@ -102,6 +102,8 @@ footer details{margin-top:8px}summary{cursor:pointer;min-height:44px;display:fle
 .sheet-in{background:var(--bg);width:min(680px,100%);max-height:92vh;overflow:auto;border-radius:18px 18px 0 0;padding:20px max(16px,4vw) calc(20px + env(safe-area-inset-bottom));display:grid;gap:12px}
 .er{display:grid;grid-template-columns:minmax(0,1fr) 8em 8em 44px;gap:8px;align-items:center}
 .er .ex{padding:0;font-size:22px}
+.tin{background:var(--soft);border-radius:12px;padding:12px;display:grid;gap:6px}.tin input{font-size:20px;font-weight:700}
+#edTh.warnline{color:var(--warn);font-weight:600}
 .er .eds{grid-column:1/-1;font-size:13px;color:var(--mute);margin-top:-2px}.er .eds:empty{display:none}
 #edsum{font-weight:600;color:var(--ink)}
 @media(max-width:520px){.er{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 44px;padding-bottom:10px;border-bottom:1px solid var(--line)}.er .en{grid-column:1/-1}}
@@ -209,6 +211,8 @@ footer details{margin-top:8px}summary{cursor:pointer;min-height:44px;display:fle
           <label><span id="fnl">ملاحظة</span><input id="fn" maxlength="60" placeholder="اختياري: خضار، تاكسي…"></label>
           <label>التاريخ<input id="fd" type="date"></label>
         </div>
+        <label class="fld">مدة الاستفادة<select id="fsn"><option value="1">هذا الشهر فقط</option><option value="2">شهران</option><option value="3">3 أشهر</option><option value="4">4 أشهر</option><option value="6">6 أشهر</option><option value="12">سنة كاملة</option></select></label>
+        <p class="mute" id="fsnh" style="margin:-6px 0 0;font-size:13px"></p>
         <p class="err" id="ferr" role="alert"></p>
         <div class="act">
           <button class="pri" type="submit" id="fs">أضف المصروف</button>
@@ -268,7 +272,7 @@ footer details{margin-top:8px}summary{cursor:pointer;min-height:44px;display:fle
 <div class="sheet" id="sheet" hidden>
   <div class="sheet-in" role="dialog" aria-modal="true" aria-labelledby="edt">
     <h2 id="edt" style="margin:0">ميزانية <span id="edm"></span></h2>
-    <p class="mute" style="margin:0;font-size:15px">اكتب المبلغ الشهري لكل فئة أو نوع. في المجموعات (كالطعام) تكتب مبلغ كل نوع، ومبلغ المجموعة هو مجموعها. «حصص يومية» تعني أن المبلغ يُقسم تلقائياً على أيام الشهر، و«دفعة شهرية» لما يُدفع أو يُشترى مرة أو مرتين في الشهر. اترك المبلغ فارغاً لأي بند لا تحتاجه، أو اكتب 0 لتُبقيه بلا ميزانية هذا الشهر.</p>
+    <p class="mute" style="margin:0;font-size:15px">طريقتان تعملان معاً: اكتب <strong>ميزانية كلية</strong> للشهر فيُخصم منها كل ما تصرفه، و/أو اكتب <strong>مبلغاً خاصاً</strong> لأي فئة تريد أن يكون لها حدّها وتنبيهها. الفئة التي تتركها بلا مبلغ تبقى للتسجيل، وتُخصم مصاريفها من الميزانية الكلية. «حصص يومية» تُقسم على أيام الشهر، و«دفعة شهرية» لما يُدفع مرة أو مرتين. لحذف فئة اضغط ×.</p>
     <details class="aiw" id="aiw">
       <summary>المبلغ قليل؟ وزّعه بمساعدة الذكاء الاصطناعي</summary>
       <div class="aib">
@@ -287,6 +291,10 @@ footer details{margin-top:8px}summary{cursor:pointer;min-height:44px;display:fle
         <div id="aiOut" style="display:grid;gap:10px"></div>
       </div>
     </details>
+    <div class="tin">
+      <label class="fld">الميزانية الكلية للشهر (اختياري)<input id="edT" inputmode="decimal" autocomplete="off" placeholder="مثال: 3000"></label>
+      <p class="mute" id="edTh" style="margin:0;font-size:14px"></p>
+    </div>
     <div class="edh"><span>الفئة</span><span>المبلغ الشهري</span><span>طريقة الصرف</span><span></span></div>
     <div id="ed" style="display:grid;gap:8px"></div>
     <div class="act"><button type="button" id="addrow">+ فئة</button><button type="button" id="addgrp">+ مجموعة بأنواع</button><button type="button" id="tplbtn">التقسيم المقترح</button></div>
@@ -343,21 +351,33 @@ const money=n=>`<span class="nw">${esc(fmt(n))} ${esc(cur())}</span>`;
 function clean(id,o){
   o=o||{};
   if(id==='settings')return {cur:typeof o.cur==='string'?o.cur.slice(0,6):'₪',aiNote:typeof o.aiNote==='string'?o.aiNote.slice(0,600):'',lastBk:+o.lastBk>0?+o.lastBk:0};
-  const cats=Array.isArray(o.cats)?o.cats.filter(c=>c&&typeof c.id==='string').map(c=>{const r={id:c.id.slice(0,40),name:String(c.name??'').slice(0,40),budget:Math.max(0,+c.budget||0),kind:c.kind==='f'?'f':'d'};if(c.grp)r.grp=true;else if(typeof c.p==='string'&&c.p)r.p=c.p.slice(0,40);return r}):[];
+  const cats=Array.isArray(o.cats)?o.cats.filter(c=>c&&typeof c.id==='string').map(c=>{const r={id:c.id.slice(0,40),name:String(c.name??'').slice(0,40),budget:Math.max(0,+c.budget||0),kind:c.kind==='f'?'f':'d'};if(c.free&&!c.grp){r.free=true;r.budget=0}if(c.grp)r.grp=true;else if(typeof c.p==='string'&&c.p)r.p=c.p.slice(0,40);return r}):[];
   const gids=new Set(cats.filter(x=>x.grp).map(x=>x.id));cats.forEach(x=>{if(x.p&&!gids.has(x.p))delete x.p});
   const exp=Array.isArray(o.exp)?o.exp.filter(e=>e&&typeof e.id==='string').map(e=>{
     const r={id:e.id.slice(0,40),c:String(e.c??''),a:Math.max(0,+e.a||0),d:Math.min(31,Math.max(1,Math.round(+e.d)||1)),n:String(e.n??'').slice(0,80),t:+e.t||0};
     if(+e.q>0&&typeof e.g==='string'){r.q=+e.q;r.p=Math.max(0,+e.p||0)||r.a/r.q;r.un=String(e.un??'').slice(0,12);r.s=String(e.s??'').slice(0,40);r.g=e.g.slice(0,40)}
     if(typeof e.by==='string'&&e.by)r.by=e.by.slice(0,80);
+    if(+e.sn>1)r.sn=Math.min(24,Math.round(+e.sn));
     return r}):[];
-  return {cats,exp};
+  const out={cats,exp};if(+o.total>0)out.total=Math.round(+o.total*100)/100;
+  return out;
 }
 function cleanAll(o){const r={};for(const k of Object.keys(o||{}))if(k==='settings'||/^m\d{4}-\d{2}$/.test(k))r[k]=clean(k,o[k]);return r}
 const monthKeys=()=>Object.keys(docs).filter(k=>k[0]==='m').sort();
-function inheritCats(k){const ks=monthKeys().filter(x=>docs[x].cats.length);const src=ks.filter(x=>x<k).pop()||ks.find(x=>x>k);return src?docs[src].cats.map(c=>({...c})):[]}
-const month=k=>docs[k]||{cats:inheritCats(k),exp:[]};
-function ensure(k){if(!docs[k])docs[k]={cats:inheritCats(k),exp:[]};return docs[k]}
+function inheritSrc(k){const ks=monthKeys().filter(x=>docs[x].cats.length);return ks.filter(x=>x<k).pop()||ks.find(x=>x>k)}
+function inheritCats(k){const src=inheritSrc(k);return src?docs[src].cats.map(c=>({...c})):[]}
+function inheritTotal(k){const src=inheritSrc(k);return src&&docs[src].total||0}
+function blankMonth(k){const o={cats:inheritCats(k),exp:[]},t=inheritTotal(k);if(t)o.total=t;return o}
+const month=k=>docs[k]||blankMonth(k);
+function ensure(k){if(!docs[k])docs[k]=blankMonth(k);return docs[k]}
 
+const mdiff=(a,b)=>{const x=parseKey(a),y=parseKey(b);return (y.y-x.y)*12+(y.m-x.m)};
+function effExp(k){
+  const D=new Date(parseKey(k).y,parseKey(k).m,0).getDate(),out=[];
+  for(const e of (docs[k]?docs[k].exp:[]))out.push(e.sn>1?{...e,a:r2(e.a/e.sn),full:e.a,sp:true,part:1}:e);
+  for(const j of monthKeys()){if(j>=k)break;const off=mdiff(j,k);for(const e of docs[j].exp)if(e.sn>1&&off<e.sn)out.push({...e,a:r2(e.a/e.sn),full:e.a,sp:true,part:off+1,virt:true,d:Math.min(e.d,D)})}
+  return out;
+}
 function ctx(k){
   const {y,m}=parseKey(k),D=new Date(y,m,0).getDate(),now=new Date(),nk=keyOf(now);
   if(k===nk)return {y,m,D,d:now.getDate(),phase:'now'};
@@ -365,47 +385,72 @@ function ctx(k){
 }
 function stat(cat,exp,c){
   const mine=exp.filter(e=>e.c===cat.id),S=sum(mine),B=cat.budget,r={S,B,left:B-S};
+  if(cat.free){r.free=true;r.st='ok';return r}
   r.st=S>B+0.04?'over':'ok';
   if(cat.kind==='f'||c.phase==='future')return r;
-  r.share=B/c.D;r.exp=B*c.d/c.D;r.after=c.D-c.d;r.proj=c.d?S/c.d*c.D:S;
+  const pm=mine.filter(e=>!e.sp),Sp=sum(pm),spS=S-Sp,Bp=Math.max(0,B-spS);r.spS=spS;
+  r.share=Bp/c.D;const ep=Bp*c.d/c.D;r.exp=ep+spS;r.after=c.D-c.d;r.proj=spS+(c.d?Sp/c.d*c.D:Sp);
   r.perDay=r.after>0?Math.max(0,B-S)/r.after:0;
   if(c.phase==='now'){
-    const before=sum(mine.filter(e=>e.d<c.d));r.todaySpent=sum(mine.filter(e=>e.d===c.d));
-    r.todayLeft=(B-before)/(c.D-c.d+1)-r.todaySpent;
-    if(r.st==='ok'&&S>r.exp*1.05&&S-r.exp>=1){r.st='warn';r.runOut=Math.max(c.d,Math.ceil(B/(S/c.d)))}
+    const before=sum(pm.filter(e=>e.d<c.d));r.todaySpent=sum(pm.filter(e=>e.d===c.d));
+    r.todayLeft=(Bp-before)/(c.D-c.d+1)-r.todaySpent;
+    if(r.st==='ok'&&Sp>ep*1.05&&Sp-ep>=1){r.st='warn';r.runOut=Math.max(c.d,Math.ceil(Bp/(Sp/c.d)))}
   }
   return r;
 }
+// الميزانية العامة: كل المصاريف تُخصم منها. الدفعات الشهرية تُحجز من المبلغ، والباقي يُقسم حصصاً يومية.
+function overall(c,m,lv,st,ex){
+  const T=+m.total||0,Bc=lv.filter(x=>!x.free).reduce((s,x)=>s+x.budget,0),Te=T>0?T:Bc,S=sum(ex),byId={};
+  lv.forEach(x=>byId[x.id]=x);
+  const isD=e=>{const x=byId[e.c];return !x||x.kind==='d'};
+  let reserve=sum(ex.filter(e=>e.sp&&isD(e)));lv.forEach(x=>{if(x.kind==='f')reserve+=x.free?st[x.id].S:Math.max(x.budget,st[x.id].S)});
+  const pool=Math.max(0,Te-reserve),dExp=ex.filter(e=>!e.sp&&isD(e)),Sd=sum(dExp);
+  const r={T,Bc,Te,S,left:Te-S,pool,Sd,share:pool/c.D,st:S>Te+0.04&&Te>0?'over':'ok'};
+  if(c.phase==='now'&&Te>0){
+    const before=sum(dExp.filter(e=>e.d<c.d)),today=sum(dExp.filter(e=>e.d===c.d));
+    r.todayLeft=(pool-before)/(c.D-c.d+1)-today;r.exp=pool*c.d/c.D;r.after=c.D-c.d;
+    r.perDay=r.after>0?Math.max(0,pool-Sd)/r.after:0;
+    if(r.st==='ok'&&Sd>r.exp*1.05&&Sd-r.exp>=1){r.st='warn';r.runOut=Math.max(c.d,Math.ceil(pool/(Sd/c.d)))}
+  }
+  return r;
+}
+function msgAll(o,c){
+  if(o.st==='over')return `صرفت ${money(o.S)} من ميزانية الشهر الكلية ${money(o.Te)}، أي تجاوزتها بـ ${money(o.S-o.Te)}. أوقف كل صرف غير ضروري حتى آخر الشهر.`;
+  if(o.st==='warn')return `صرفت على المصاريف اليومية ${money(o.Sd)}، والمفترض حتى اليوم ${money(o.exp)}. بهذا المعدّل تنفد الميزانية يوم ${o.runOut}.`+(o.after>0?` لتكفي حتى آخر الشهر: حصتك اليومية ${money(o.perDay)} بدل ${money(o.share)}.`:'');
+  return '';
+}
 function msgFor(cat,r,c){
   if(r.st==='over')return `تجاوزت ميزانية الشهر (${money(r.B)}) بـ ${money(r.S-r.B)}. أوقف الصرف في هذه الفئة، أو انقل لها مبلغاً من فئة فيها فائض.`;
-  if(r.st==='warn')return `صرفت ${money(r.S)} من ${money(r.B)}، والمفترض حتى اليوم ${money(r.exp)} (${c.d} × ${money(r.share)}). بهذا المعدّل سيصل صرف الشهر إلى ${money(r.proj)}، وتنفد الميزانية يوم ${r.runOut}.`+(r.after>0?` بقي لك ${money(r.B-r.S)} لباقي الشهر، أي حصة يومية ${money(r.perDay)} بدل ${money(r.share)}.`:'');
+  if(r.st==='warn')return `صرفت ${money(r.S)} من ${money(r.B)}${r.spS?` (منها ${money(r.spS)} قسط مشتريات لعدة أشهر)`:''}، والمفترض حتى اليوم ${money(r.exp)} (${c.d} × ${money(r.share)}). بهذا المعدّل سيصل صرف الشهر إلى ${money(r.proj)}، وتنفد الميزانية يوم ${r.runOut}.`+(r.after>0?` بقي لك ${money(r.B-r.S)} لباقي الشهر، أي حصة يومية ${money(r.perDay)} بدل ${money(r.share)}.`:'');
   return '';
 }
 
 function render(){
   const c=ctx(viewKey),m=month(viewKey),cats=m.cats,lv=cats.filter(x=>!x.grp),st={};
-  lv.forEach(x=>st[x.id]=stat(x,m.exp,c));
+  const ex=effExp(viewKey);
+  lv.forEach(x=>st[x.id]=stat(x,ex,c));
   $('#mname').textContent=MN[c.m-1]+' '+c.y;bkWhen();
   $('#thisM').hidden=c.phase==='now';
   $('#fcur').textContent=cur();
-  const B=lv.reduce((s,x)=>s+x.budget,0),S=sum(m.exp);
+  const S=sum(ex),all=overall(c,m,lv,st,ex),B=all.Te;
   const bad=lv.filter(x=>st[x.id].st!=='ok');
+  const showAll=all.T>0||lv.some(x=>x.free);
   const pillOf=v=>v==='over'?'تجاوز':v==='warn'?'خفّف':c.phase==='past'?'التزمت':'ضمن الحد';
   let h;
   if(!lv.length){
     h=loaded?`<div class="lbl">ابدأ بوضع ميزانيتك</div><div class="sub">حدّد مبلغاً شهرياً لكل فئة من مصاريفك، ثم سجّل ما تصرفه أولاً بأول.${window.FIREBASE_CONFIG?' وإذا كانت لأسرتك ميزانية مشتركة، سجّل الدخول لتظهر هنا.':''}</div><button id="hb">وضع الميزانية</button>${window.FIREBASE_CONFIG?'<button id="hsync">ميزانية مشتركة؟ سجّل الدخول</button>':''}`:`<div class="lbl">جارٍ تحميل بياناتك…</div>`;
+  }else if(!B){
+    h=`<div class="lbl">صرفت هذا الشهر</div><div class="big">${money(S)}</div><div class="sub">لم تحدد ميزانية بعد. اكتب «الميزانية الكلية للشهر» في «تعديل الميزانية» ليحسب لك المتبقي والحصة اليومية.</div><button id="hb">حدّد الميزانية</button>`;
   }else if(c.phase==='now'){
-    const daily=lv.filter(x=>x.kind==='d');
-    const today=daily.reduce((s,x)=>s+Math.max(0,st[x.id].todayLeft),0);
     const left=c.D-c.d;
-    const share=daily.reduce((s,x)=>s+x.budget,0)/c.D;
     h=`<div class="lbl">${B-S>=0?'المتبقي من ميزانية الشهر':'تجاوزت ميزانية الشهر بـ'}</div><div class="big">${money(Math.abs(B-S))}</div>`;
     h+=`<div class="sub">صرفت ${money(S)} من ${money(B)} شهرياً · ${left>0?'بقي '+days(left)+' بعد اليوم':'اليوم آخر يوم في الشهر'}</div>`;
-    if(daily.length)h+=`<div class="hs"><span><small>حصتك اليومية</small><b>${money(share)}</b></span><span><small>المتاح لك اليوم</small><b>${money(today)}</b></span></div>`;
-    if(bad.length)h+=`<div class="sub"><strong>${cnt(bad.length,'بند واحد يحتاج','بندان يحتاجان','بنود تحتاج','بنداً يحتاج')} إلى انتباه — التفاصيل أدناه</strong></div>`;
+    if(all.pool>0)h+=`<div class="hs"><span><small>حصتك اليومية</small><b>${money(all.share)}</b></span><span><small>المتاح لك اليوم</small><b>${money(Math.max(0,all.todayLeft))}</b></span></div>`;
+    const nb=bad.length+(showAll&&all.st!=='ok'?1:0);
+    if(nb)h+=`<div class="sub"><strong>${cnt(nb,'تنبيه واحد','تنبيهان','تنبيهات','تنبيهاً')} — التفاصيل أدناه</strong></div>`;
   }else if(c.phase==='past'){
-    const okN=lv.filter(x=>st[x.id].st==='ok').length;
-    h=`<div class="lbl">${S<=B?'وفّرت هذا الشهر':'تجاوزت ميزانية الشهر بـ'}</div><div class="big">${money(Math.abs(B-S))}</div><div class="sub">صرفت ${money(S)} من ${money(B)} · التزمت بالميزانية في ${okN} من ${lv.length} بنود</div>`;
+    const bl=lv.filter(x=>!x.free),okN=bl.filter(x=>st[x.id].st==='ok').length;
+    h=`<div class="lbl">${S<=B?'وفّرت هذا الشهر':'تجاوزت ميزانية الشهر بـ'}</div><div class="big">${money(Math.abs(B-S))}</div><div class="sub">صرفت ${money(S)} من ${money(B)}${bl.length?` · التزمت في ${okN} من ${bl.length} بنود لها مبلغ`:''}</div>`;
   }else{
     h=`<div class="lbl">ميزانية الشهر</div><div class="big">${money(B)}</div><div class="sub">لم يبدأ الشهر بعد${S?` · مسجّل مسبقاً ${money(S)}`:''}</div>`;
   }
@@ -415,17 +460,24 @@ function render(){
 
   const tplOffer=lv.length&&!cats.some(x=>x.grp)&&cats.filter(x=>OLD.includes(x.name)).length>=4;
   $('#alerts').innerHTML=(tplOffer?`<div class="al tpl"><span>جاهز تقسيم الفئات الجديد: الطعام بأنواعه، مستلزمات الأولاد، المواصلات وباقي البنود، مع مبلغ شهري لكل نوع.</span><button type="button" id="tplgo">اعتمده الآن</button></div>`:'')+
+    (showAll&&all.st!=='ok'?`<div class="al ${all.st}"><span class="k">${all.st==='over'?'تجاوز':'خفّف'}</span><strong>الميزانية الكلية:</strong> ${msgAll(all,c)}</div>`:'')+
     (bad.length?bad.sort((a,b)=>(st[a.id].st==='over'?0:1)-(st[b.id].st==='over'?0:1)).map(x=>{const r=st[x.id];return `<div class="al ${r.st}"><span class="k">${r.st==='over'?'تجاوز':'خفّف'}</span><strong>${esc(fullName(cats,x))}:</strong> ${msgFor(x,r,c)}</div>`}).join('')
-    :(lv.length&&c.phase==='now'&&m.exp.length?`<p class="calm mute">كل البنود تسير ضمن ميزانيتها حتى الآن.</p>`:''));
+    :(lv.length&&c.phase==='now'&&ex.length&&all.st==='ok'?`<p class="calm mute">كل البنود تسير ضمن ميزانيتها حتى الآن.</p>`:''));
   const tg=$('#tplgo');if(tg)tg.onclick=()=>openEd(true);
 
   renderChips(cats);
 
   $('#legend').hidden=c.phase!=='now'||!lv.length;
   const lf=r=>r.left>=0?`المتبقي للشهر ${money(r.left)}`:`فوق ميزانية الشهر بـ ${money(-r.left)}`;
+  const freeRow=(x,sub)=>{const r=st[x.id];
+    return `<button type="button" class="row${sub?' sub':''} st-ok${filter===x.id?' on':''}" data-c="${esc(x.id)}" aria-pressed="${filter===x.id}">
+      <span class="rh"><span class="nm">${esc(x.name)}</span><span class="tag">بلا مبلغ خاص</span><span class="amt nw">${esc(fmt(r.S))} <small>${esc(cur())}</small></span></span>
+      ${r.S&&B?`<span class="rf">${Math.round(r.S/B*100)}٪ من الميزانية الكلية</span>`:''}
+    </button>`};
   const leafRow=(x,sub)=>{
+    if(x.free)return freeRow(x,sub);
     const r=st[x.id],w=r.B?Math.min(100,r.S/r.B*100):(r.S?100:0);
-    const tick=r.exp!==undefined&&c.phase==='now'?`<em style="inset-inline-start:${(c.d/c.D*100).toFixed(2)}%"></em>`:'';
+    const tick=r.exp!==undefined&&c.phase==='now'&&r.B?`<em style="inset-inline-start:${Math.min(100,r.exp/r.B*100).toFixed(2)}%"></em>`:'';
     let foot;
     if(!r.B)foot='لا ميزانية لهذا البند هذا الشهر'+(r.S?` · صرفت ${money(r.S)}`:'');
     else if(x.kind==='d'&&r.share!==undefined)foot=`الحصة اليومية ${money(r.share)}`+(c.phase==='now'?' · '+(r.todayLeft>=0?`المتاح اليوم ${money(r.todayLeft)}`:`تجاوزت حصة اليوم بـ ${money(-r.todayLeft)}`):'')+' · '+lf(r);
@@ -436,19 +488,24 @@ function render(){
       <span class="rf">${foot}</span>${r.st!=='ok'&&c.phase==='now'&&x.kind==='d'&&r.after>0?`<span class="msg">${r.st==='warn'?`خفّض حصتك اليومية إلى ${money(r.perDay)} بدل ${money(r.share)} حتى آخر الشهر`:'أوقف الصرف في هذا البند'}</span>`:''}
     </button>`};
   const groupRow=g=>{
-    const kids=kidsOf(cats,g.id);if(!kids.length)return '';
+    const all_=kidsOf(cats,g.id);if(!all_.length)return '';
+    const kids=all_.filter(k=>!k.free),freeS=all_.filter(k=>k.free).reduce((s,k)=>s+st[k.id].S,0),open0=openG.has(g.id)||filter===g.id||all_.some(k=>k.id===filter);
+    if(!kids.length)return `<button type="button" class="row grow st-ok${filter===g.id?' on':''}" data-g="${esc(g.id)}" aria-expanded="${open0}">
+      <span class="rh"><span class="chev" aria-hidden="true">${open0?'−':'+'}</span><span class="nm">${esc(g.name)}</span><span class="tag">${cnt(all_.length,'نوع واحد','نوعان','أنواع','نوعاً')} بلا مبلغ خاص</span><span class="amt nw">${esc(fmt(freeS))} <small>${esc(cur())}</small></span></span>
+      ${freeS&&B?`<span class="rf">${Math.round(freeS/B*100)}٪ من الميزانية الكلية</span>`:''}
+    </button>`+(open0?`<div class="kids">${all_.map(k=>leafRow(k,true)).join('')}</div>`:'');
     const ks=kids.map(k=>st[k.id]),gS=ks.reduce((s,r)=>s+r.S,0),gB=ks.reduce((s,r)=>s+r.B,0),gr={left:gB-gS};
     const worst=gS>gB+0.04||ks.some(r=>r.st==='over')?'over':ks.some(r=>r.st==='warn')?'warn':'ok';
     const dk=kids.filter(k=>k.kind==='d'),share=dk.reduce((s,k)=>s+k.budget,0)/c.D,tl=dk.reduce((s,k)=>s+Math.max(0,st[k.id].todayLeft||0),0);
-    const nBad=ks.filter(r=>r.st!=='ok').length,open=openG.has(g.id)||filter===g.id||kids.some(k=>k.id===filter);
+    const nBad=ks.filter(r=>r.st!=='ok').length,open=open0;
     const w=gB?Math.min(100,gS/gB*100):(gS?100:0);
-    const foot=!gB?'لا ميزانية لهذه المجموعة هذا الشهر'+(gS?` · صرفت ${money(gS)}`:''):(dk.length&&c.phase!=='future'&&share?`الحصة اليومية ${money(share)}`+(c.phase==='now'?` · المتاح اليوم ${money(tl)}`:'')+' · ':'')+lf(gr);
+    const foot=!gB?'لا ميزانية لهذه المجموعة هذا الشهر'+(gS?` · صرفت ${money(gS)}`:''):(dk.length&&c.phase!=='future'&&share?`الحصة اليومية ${money(share)}`+(c.phase==='now'?` · المتاح اليوم ${money(tl)}`:'')+' · ':'')+lf(gr)+(freeS?` · و${money(freeS)} في أنواع بلا مبلغ`:'');
     return `<button type="button" class="row grow st-${worst}${filter===g.id?' on':''}" data-g="${esc(g.id)}" aria-expanded="${open}">
       <span class="rh"><span class="chev" aria-hidden="true">${open?'−':'+'}</span><span class="nm">${esc(g.name)}</span><span class="tag">${cnt(kids.length,'نوع واحد','نوعان','أنواع','نوعاً')}</span><span class="pill">${pillOf(worst)}</span><span class="amt nw">${esc(fmt(gS))} <small>/ ${esc(fmt(gB))} ${esc(cur())} شهرياً</small></span></span>
       <span class="bar"><i style="width:${w.toFixed(1)}%"></i></span>
       <span class="rf">${foot}</span>${nBad&&c.phase!=='future'?`<span class="msg">${cnt(nBad,'نوع واحد يحتاج','نوعان يحتاجان','أنواع تحتاج','نوعاً يحتاج')} إلى انتباه${open?'':' — اضغط لعرض الأنواع'}</span>`:''}
-    </button>`+(open?`<div class="kids">${kids.map(k=>leafRow(k,true)).join('')}</div>`:'')};
-  $('#rows').innerHTML=lv.length?cats.filter(x=>!x.p).map(x=>x.grp?groupRow(x):leafRow(x,false)).join('')+`<div class="tot"><span>المجموع</span><span class="nw">${esc(fmt(S))} / ${esc(fmt(B))} ${esc(cur())} شهرياً</span></div>`
+    </button>`+(open?`<div class="kids">${all_.map(k=>leafRow(k,true)).join('')}</div>`:'')};
+  $('#rows').innerHTML=lv.length?cats.filter(x=>!x.p).map(x=>x.grp?groupRow(x):leafRow(x,false)).join('')+`<div class="tot"><span>${all.T>0?'المجموع من الميزانية الكلية':'المجموع'}</span><span class="nw">${esc(fmt(S))} / ${esc(fmt(B))} ${esc(cur())} شهرياً</span></div>`
     :`<p class="empty">${loaded?'لا فئات بعد. اضغط «تعديل الميزانية» لإضافتها.':'…'}</p>`;
 
   const fc=cats.find(x=>x.id===filter);if(!fc)filter=null;
@@ -457,14 +514,14 @@ function render(){
   $('#clr').hidden=!fc;
   const names={};lv.forEach(x=>names[x.id]=x.name);
   const units=new Map();
-  for(const e of m.exp){if(fset&&!fset.has(e.c))continue;const key=e.g?'g:'+e.g:'e:'+e.id;let u=units.get(key);if(!u){u={g:e.g,id:e.id,d:e.d,t:e.t,recs:[]};units.set(key,u)}u.recs.push(e);if(e.t>u.t)u.t=e.t}
+  for(const e of ex){if(fset&&!fset.has(e.c))continue;const key=e.g?'g:'+e.g:'e:'+e.id;let u=units.get(key);if(!u){u={g:e.g,id:e.id,d:e.d,t:e.t,recs:[]};units.set(key,u)}u.recs.push(e);if(e.t>u.t)u.t=e.t}
   let out='',lastD=0;
   for(const u of [...units.values()].sort((a,b)=>b.d-a.d||b.t-a.t)){
     if(u.d!==lastD){lastD=u.d;const wd=new Date(c.y,c.m-1,u.d).toLocaleDateString('ar',{weekday:'long'});out+=`<div class="day">${esc(wd)} ${u.d} ${MN[c.m-1]}</div>`}
     if(u.g){
       const cs=[...new Set(u.recs.map(r=>names[r.c]||'بلا فئة'))],sh=u.recs[0].s;
-      out+=`<button type="button" class="it${u.g===editG?' ed':''}" data-g="${esc(u.g)}" aria-label="تعديل المشتريات"><span class="ic">${esc(sh||cs.join('، '))}</span><span class="in">${esc(u.recs.map(r=>r.n).join('، '))}${byTag(u.recs[0])}</span><span class="cnt nw">${itemsW(u.recs.length)}</span><span class="ia">${money(sum(u.recs))}</span></button>`;
-    }else{const e=u.recs[0];out+=`<button type="button" class="it${e.id===editId?' ed':''}" data-id="${esc(e.id)}" aria-label="تعديل المصروف"><span class="ic">${esc(names[e.c]||'بلا فئة')}</span><span class="in">${esc(e.n)}${byTag(e)}</span><span class="ia">${money(e.a)}</span></button>`}
+      out+=`<button type="button" class="it${u.g===editG?' ed':''}" data-g="${esc(u.g)}" aria-label="تعديل المشتريات"><span class="ic">${esc(sh||cs.join('، '))}</span><span class="in">${esc(u.recs.map(r=>r.n).join('، '))}${spTag(u.recs[0])}${byTag(u.recs[0])}</span><span class="cnt nw">${itemsW(u.recs.length)}</span><span class="ia">${money(sum(u.recs))}</span></button>`;
+    }else{const e=u.recs[0];out+=`<button type="button" class="it${e.id===editId?' ed':''}" data-id="${esc(e.id)}" aria-label="تعديل المصروف"><span class="ic">${esc(names[e.c]||'بلا فئة')}</span><span class="in">${esc(e.n)}${spTag(e)}${byTag(e)}</span><span class="ia">${money(e.a)}</span></button>`}
   }
   $('#items').innerHTML=out||`<p class="empty">${fc?'لا مصاريف في هذه الفئة هذا الشهر.':'لا مصاريف مسجّلة في هذا الشهر بعد. سجّل أول مصروف من النموذج.'}</p>`;
 
@@ -528,9 +585,10 @@ function renderMode(){
   $('#fdel').hidden=$('#fx').hidden=!ed;
 }
 const lineTotal=l=>{const p=num(l.p),q=String(l.q).trim()?num(l.q):1;return p>0&&q>0?p*q:0};
+['#fsn','#fa','#fd'].forEach(id=>$(id).addEventListener('input',()=>snHint()));$('#fsn').addEventListener('change',snHint);
 function updTotals(){
   let t=0;$('#lines').querySelectorAll('.ln').forEach(el=>{const v=lineTotal(lines[+el.dataset.i]);t+=v;el.querySelector('.li-t').textContent=v?fmt(v)+' '+cur():''});
-  $('#ltot').innerHTML=`<span>المجموع</span>${money(t)}`;
+  $('#ltot').innerHTML=`<span>المجموع</span>${money(t)}`;if(+$('#fsn').value>1)snHint();
 }
 function renderLines(){
   if(!lines.length)lines=[newLine()];
@@ -552,7 +610,13 @@ function toast(html,cls,act){
 }
 
 function defaultDate(){const c=ctx(viewKey);return isoDay(c.y,c.m,c.phase==='now'?c.d:c.phase==='past'?c.D:1)}
-function resetForm(){editId=null;editG=null;fmode=pref;lines=[newLine()];$('#fa').value='';$('#fn').value='';$('#fd').value=defaultDate();$('#ferr').textContent='';renderLines();renderMode()}
+function snHint(){
+  const n=+$('#fsn').value||1,h=$('#fsnh');if(n<2){h.textContent='';return}
+  const tot=fmode==='detail'?lines.reduce((s,l)=>s+lineTotal(l),0):num($('#fa').value);
+  const dt=formDate(),k=keyOf(dt),end=parseKey(shiftKey(k,n-1));
+  h.textContent=(tot>0?'يُحسب '+fmt(tot/n)+' '+cur()+' في كل شهر':'يُقسم المبلغ بالتساوي')+' من '+MN[dt.getMonth()]+' حتى '+MN[end.m-1]+' '+end.y+'، ولا يُحسب كاملاً على هذا الشهر.';
+}
+function resetForm(){editId=null;editG=null;fmode=pref;lines=[newLine()];$('#fa').value='';$('#fn').value='';$('#fsn').value='1';$('#fsnh').textContent='';$('#fd').value=defaultDate();$('#ferr').textContent='';renderLines();renderMode()}
 function findExp(id){for(const k of monthKeys()){const i=docs[k].exp.findIndex(e=>e.id===id);if(i>-1)return {k,i,e:docs[k].exp[i]}}return null}
 function findGroup(g){for(const k of monthKeys()){const recs=docs[k].exp.filter(e=>e.g===g);if(recs.length)return {k,recs}}return null}
 function removeGroup(g){const ks=[];for(const k of monthKeys()){const n=docs[k].exp.length;docs[k].exp=docs[k].exp.filter(e=>e.g!==g);if(docs[k].exp.length!==n)ks.push(k)}return ks}
@@ -560,10 +624,15 @@ function formDate(){let dt=$('#fd').value?new Date($('#fd').value+'T12:00'):new 
 function ensureCat(m,id){if(m.cats.some(x=>x.id===id))return;const vc=month(viewKey).cats,src=vc.find(x=>x.id===id);if(!src)return;if(src.p&&!m.cats.some(x=>x.id===src.p)){const g=vc.find(x=>x.id===src.p);if(g)m.cats.push({...g})}m.cats.push({...src})}
 function afterSave(k,ids,ok){
   const m=docs[k],c=ctx(k);let w=null;
-  for(const id of ids){const cat=m.cats.find(x=>x.id===id);if(!cat)continue;const r=stat(cat,m.exp,c);if(r.st==='over'&&(!w||w.r.st!=='over'))w={cat,r};else if(r.st==='warn'&&!w)w={cat,r}}
+  const ex=effExp(k);
+  for(const id of ids){const cat=m.cats.find(x=>x.id===id);if(!cat)continue;const r=stat(cat,ex,c);if(r.st==='over'&&(!w||w.r.st!=='over'))w={cat,r};else if(r.st==='warn'&&!w)w={cat,r}}
   if(w&&w.r.st==='over')toast(`<strong>${esc(fullName(m.cats,w.cat))}</strong>: ${msgFor(w.cat,w.r,c)}`,'over');
   else if(w)toast(`انتبه — <strong>${esc(fullName(m.cats,w.cat))}</strong>: بهذا المعدّل يصل صرف الشهر إلى ${money(w.r.proj)} من ${money(w.r.B)}.${w.r.after>0?` خفّض حصتك اليومية إلى ${money(w.r.perDay)}.`:''}`,'warn');
-  else toast(ok);
+  else{
+    const lv=m.cats.filter(x=>!x.grp),st={};lv.forEach(x=>st[x.id]=stat(x,ex,c));const o=overall(c,m,lv,st,ex);
+    if((o.T>0||lv.some(x=>x.free))&&o.st!=='ok')toast(`<strong>الميزانية الكلية</strong>: ${msgAll(o,c)}`,o.st);
+    else toast(ok);
+  }
 }
 function saveQuick(){
   const err=$('#ferr'),a=num($('#fa').value);
@@ -572,12 +641,14 @@ function saveQuick(){
   const dt=formDate(),k=keyOf(dt);let t=Date.now(),oldK=null;
   if(editId){const f=findExp(editId);if(f){docs[f.k].exp.splice(f.i,1);oldK=f.k;t=f.e.t}}
   const m=ensure(k);ensureCat(m,selCat);
-  m.exp.push({id:editId||rid(),c:selCat,a:r2(a),d:dt.getDate(),n:$('#fn').value.trim().slice(0,60),t});
+  const sn=+$('#fsn').value||1,rec={id:editId||rid(),c:selCat,a:r2(a),d:dt.getDate(),n:$('#fn').value.trim().slice(0,60),t};if(sn>1)rec.sn=sn;
+  m.exp.push(rec);
   const wasEdit=!!editId,cid=selCat;
   save(k);if(oldK&&oldK!==k)save(oldK);
   viewKey=k;resetForm();render();
-  const cat=m.cats.find(x=>x.id===cid),r=stat(cat,m.exp,ctx(k));
-  afterSave(k,[cid],`${wasEdit?'عُدّل المصروف':'سُجّل'} · بقي في «${esc(fullName(m.cats,cat))}» ${money(r.left)}`);
+  const exq=effExp(k),cat=m.cats.find(x=>x.id===cid),r=stat(cat,exq,ctx(k));
+  const lvq=m.cats.filter(x=>!x.grp),stq={};lvq.forEach(x=>stq[x.id]=stat(x,exq,ctx(k)));const oq=overall(ctx(k),m,lvq,stq,exq);
+  afterSave(k,[cid],`${wasEdit?'عُدّل المصروف':'سُجّل'} · `+(cat.free?`بقي من الميزانية الكلية ${money(oq.left)}`:`بقي في «${esc(fullName(m.cats,cat))}» ${money(r.left)}`));
   if(!wasEdit)$('#fa').focus();
 }
 function saveDetail(){
@@ -595,7 +666,8 @@ function saveDetail(){
   let t=Date.now(),oldKs=[];
   if(editG){const f=findGroup(editG);if(f)t=f.recs[0].t;oldKs=removeGroup(editG)}
   const g=editG||rid(),m=ensure(k);
-  for(const v of valid){ensureCat(m,v.c);m.exp.push({id:rid(),c:v.c,a:r2(v.q*v.p),d:dt.getDate(),n:v.n,q:v.q,p:v.p,un:v.un,s:shop,g,t})}
+  const sn=+$('#fsn').value||1;
+  for(const v of valid){ensureCat(m,v.c);const rec={id:rid(),c:v.c,a:r2(v.q*v.p),d:dt.getDate(),n:v.n,q:v.q,p:v.p,un:v.un,s:shop,g,t};if(sn>1)rec.sn=sn;m.exp.push(rec)}
   save(k);oldKs.filter(x=>x!==k).forEach(save);
   viewKey=k;resetForm();render();
   afterSave(k,[...new Set(valid.map(v=>v.c))],`${wasEdit?'عُدّلت المشتريات':(valid.length<=2?'سُجّل ':'سُجّلت ')+itemsW(valid.length)}، بمجموع ${money(valid.reduce((s,v)=>s+r2(v.q*v.p),0))}`);
@@ -630,13 +702,13 @@ $('#items').addEventListener('click',e=>{
   const b=e.target.closest('.it');if(!b)return;
   if(b.dataset.g){
     const f=findGroup(b.dataset.g);if(!f)return;const {y,m}=parseKey(f.k);
-    editG=b.dataset.g;editId=null;fmode='detail';
+    editG=b.dataset.g;editId=null;fmode='detail';$('#fsn').value=String(f.recs[0].sn||1);
     lines=f.recs.map(r=>({n:r.n,q:String(r.q),u:r.un||'كغ',p:String(r2(r.p)),c:r.c,cm:true}));
-    $('#fn').value=f.recs[0].s||'';$('#fd').value=isoDay(y,m,f.recs[0].d);renderLines();
+    $('#fn').value=f.recs[0].s||'';$('#fd').value=isoDay(y,m,f.recs[0].d);renderLines();snHint();
   }else{
     const f=findExp(b.dataset.id);if(!f)return;const {y,m}=parseKey(f.k);
-    editId=f.e.id;editG=null;fmode='quick';selCat=f.e.c;
-    $('#fa').value=f.e.a;$('#fn').value=f.e.n;$('#fd').value=isoDay(y,m,f.e.d);
+    editId=f.e.id;editG=null;fmode='quick';selCat=f.e.c;$('#fsn').value=String(f.e.sn||1);
+    $('#fa').value=f.e.a;$('#fn').value=f.e.n;$('#fd').value=isoDay(y,m,f.e.d);snHint();
   }
   $('#ferr').textContent='';render();$('#f').scrollIntoView({behavior:'smooth',block:'start'});
 });
@@ -662,14 +734,15 @@ function tplRows(){
   const old=month(viewKey).cats.filter(x=>!x.grp),out=[],used=new Set();
   const keep=name=>{const w=words(name).join(' ');return old.find(o=>!used.has(o.id)&&words(o.name).join(' ')===w)};
   const allOld=new Set(month(viewKey).cats.map(x=>x.id)),fid=k=>allOld.has(k)?rid():k;
-  const leaf=(name,kind,p,k)=>{const o=keep(name);if(o)used.add(o.id);const r={id:o?o.id:fid(k),name,budget:o?String(o.budget):'',kind:o?o.kind:kind};if(p)r.p=p;return r};
+  const leaf=(name,kind,p,k)=>{const o=keep(name);if(o)used.add(o.id);const r={id:o?o.id:fid(k),name,budget:o&&!o.free?String(o.budget):'',kind:o?o.kind:kind};if(p)r.p=p;return r};
   TPL.forEach((t,i)=>{if(Array.isArray(t[1])){const g={id:fid('tg'+i),name:t[0],grp:true,budget:'',kind:'d'};out.push(g);t[1].forEach(([n,k],j)=>out.push(leaf(n,k,g.id,'t'+i+'-'+j)))}else out.push(leaf(t[0],t[1],null,'t'+i))});
   return out;
 }
 function openEd(tpl){
   const c=ctx(viewKey);$('#edm').textContent=MN[c.m-1]+' '+c.y;
   const cats=month(viewKey).cats;
-  edRows=(tpl===true||!cats.length)?tplRows():cats.map(x=>({...x,budget:x.grp?'':String(x.budget)}));
+  edRows=(tpl===true||!cats.length)?tplRows():cats.map(x=>({...x,budget:x.grp||x.free?'':String(x.budget)}));
+  $('#edT').value=month(viewKey).total||'';
   const mv=$('#edmove');mv.innerHTML='';mv.hidden=true;mv.dataset.sig='';
   $('#cur').value=cur();$('#ederr').textContent=tpl===true&&cats.length?'حُمّل التقسيم المقترح. اكتب مبلغ كل نوع ثم اضغط «حفظ الميزانية».':'';$('#bkmsg').textContent='';rsArm=false;
   renderEd();$('#sheet').hidden=false;$('.sheet-in').scrollTop=0;
@@ -681,9 +754,14 @@ function edSum(){
   const D=ctx(viewKey).D,cu=$('#cur').value,v=r=>num(r.budget)>0?num(r.budget):0,daily=(rs)=>rs.filter(r=>r.kind==='d').reduce((s,r)=>s+v(r),0);
   $('#ed').querySelectorAll('.er').forEach(el=>{const r=edRows[+el.dataset.i];
     if(r.grp){const ks=edRows.filter(k=>k.p===r.id),t=ks.reduce((s,k)=>s+v(k),0),dd=daily(ks);el.querySelector('.gsum').textContent=t?'المجموع '+fmt(t)+' '+cu+' شهرياً'+(dd?' · '+fmt(dd/D)+' '+cu+' يومياً':''):'المجموع يُحسب من الأنواع';return}
-    const b=v(r);el.querySelector('.eds').textContent=String(r.budget).trim()==='0'?'0 — لا ميزانية لهذا البند هذا الشهر':!b?'':r.kind==='d'?fmt(b)+' '+cu+' شهرياً = '+fmt(b/D)+' '+cu+' يومياً ('+D+' يوماً)':fmt(b)+' '+cu+' شهرياً، تُدفع مرة أو مرتين'});
-  const lv=edRows.filter(r=>!r.grp),t=lv.reduce((s,r)=>s+v(r),0),dd=daily(lv);
-  $('#edsum').textContent='المجموع الشهري: '+fmt(t)+' '+cu+(dd?' · الحصة اليومية: '+fmt(dd/D)+' '+cu:'');
+    const b=v(r),raw=String(r.budget).trim();el.querySelector('.eds').textContent=raw==='0'?'0 — ممنوع الصرف في هذا البند هذا الشهر':raw===''?'بلا مبلغ خاص — يُخصم من الميزانية الكلية':r.kind==='d'?fmt(b)+' '+cu+' شهرياً = '+fmt(b/D)+' '+cu+' يومياً ('+D+' يوماً)':fmt(b)+' '+cu+' شهرياً، تُدفع مرة أو مرتين'});
+  const lv=edRows.filter(r=>!r.grp&&String(r.name).trim()),t=lv.reduce((s,r)=>s+v(r),0),nf=lv.filter(r=>String(r.budget).trim()==='').length,T=num($('#edT').value)>0?num($('#edT').value):0;
+  const fixedB=lv.filter(r=>r.kind==='f').reduce((s,r)=>s+v(r),0),th=$('#edTh');
+  if(T){
+    if(t>T){th.className='warnline';th.textContent='مجموع مبالغ الفئات ('+fmt(t)+') أكبر من الميزانية الكلية بـ '+fmt(t-T)+' '+cu+'. خفّض مبالغ الفئات أو زِد الميزانية الكلية.'}
+    else{th.className='mute';th.textContent='الحصة اليومية ≈ '+fmt(Math.max(0,T-fixedB)/D)+' '+cu+(fixedB?' (بعد حجز '+fmt(fixedB)+' للدفعات الشهرية)':'')+(t?' · للفئات بمبلغ '+fmt(t)+'، ويبقى '+fmt(T-t)+' للبنود بلا مبلغ':'')+'.'}
+  }else{th.className='mute';th.textContent=nf?'اتركها فارغة إن أردت، لكن عندها لن يحسب التطبيق متبقياً ولا حصة يومية للبنود بلا مبلغ ('+nf+').':'اختياري: إن تركتها فارغة فالميزانية هي مجموع مبالغ الفئات.'}
+  $('#edsum').textContent=(T?'الميزانية الكلية: '+fmt(T)+' '+cu+' · ':'')+'مجموع مبالغ الفئات: '+fmt(t)+' '+cu+(nf?' · '+cnt(nf,'بند واحد','بندان','بنود','بنداً')+' بلا مبلغ':'');
 }
 function renderEd(){
   const gids=new Set(edRows.filter(r=>r.grp).map(r=>r.id));
@@ -707,7 +785,7 @@ $('#ed').addEventListener('click',e=>{
   const b=e.target.closest('.ex');if(!b)return;const r=edRows[+b.closest('.er').dataset.i];
   edRows=edRows.filter(x=>x!==r&&!(r.grp&&x.p===r.id));renderEd();
 });
-$('#cur').addEventListener('change',edSum);
+$('#cur').addEventListener('change',edSum);$('#edT').addEventListener('input',edSum);
 $('#addrow').onclick=()=>{edRows.push({id:rid(),name:'',budget:'',kind:'d'});renderEd();focusRow(edRows.length-1)};
 $('#addgrp').onclick=()=>{const g={id:rid(),name:'',grp:true,budget:'',kind:'d'};edRows.push(g,{id:rid(),name:'',budget:'',kind:'d',p:g.id});renderEd();focusRow(edRows.length-2)};
 $('#tplbtn').onclick=()=>{edRows=tplRows();const mv=$('#edmove');mv.innerHTML='';mv.hidden=true;mv.dataset.sig='';renderEd();$('#ederr').textContent='حُمّل التقسيم المقترح. اكتب مبلغ كل نوع ثم اضغط «حفظ الميزانية».'};
@@ -718,16 +796,21 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape')$('#sheet').hidden=t
 $('#edsave').onclick=()=>{
   const err=$('#ederr');err.textContent='';
   const gids=new Set(edRows.filter(r=>r.grp).map(r=>r.id));
-  const leaf=r=>({id:r.id,name:String(r.name).trim().slice(0,40),budget:String(r.budget).trim()===''?-1:r2(num(r.budget)),kind:r.kind==='f'?'f':'d'});
+  const leaf=r=>{const raw=String(r.budget).trim(),o={id:r.id,name:String(r.name).trim().slice(0,40),budget:raw===''?0:r2(num(r.budget)),kind:r.kind==='f'?'f':'d'};if(raw==='')o.free=true;return o};
   const out=[];let gErr='';
   edRows.forEach(r=>{
     if(r.p&&gids.has(r.p))return;
-    if(r.grp){const ks=edRows.filter(k=>k.p===r.id).map(leaf).filter(k=>k.name&&k.budget>=0);if(!ks.length)return;const gn=String(r.name).trim().slice(0,40);if(!gn){gErr='اكتب اسم كل مجموعة فيها أنواع.';return}
+    if(r.grp){const ks=edRows.filter(k=>k.p===r.id).map(leaf).filter(k=>k.name&&(k.budget>=0||k.free));if(!ks.length)return;const gn=String(r.name).trim().slice(0,40);if(!gn){gErr='اكتب اسم كل مجموعة فيها أنواع.';return}
       out.push({id:r.id,name:gn,budget:0,kind:'d',grp:true});ks.forEach(k=>out.push({...k,p:r.id}));return}
     const l=leaf(r);if(l.name&&l.budget>=0)out.push(l);
   });
   if(gErr){err.textContent=gErr;return}
-  if(!out.some(x=>!x.grp&&x.budget>0)){err.textContent='أضف بنداً واحداً على الأقل مع مبلغه الشهري.';return}
+  const bad=out.find(x=>!x.grp&&!x.free&&!(x.budget>=0));if(bad){err.textContent='مبلغ «'+bad.name+'» غير صحيح.';return}
+  if(!out.some(x=>!x.grp)){err.textContent='أضف فئة واحدة على الأقل.';return}
+  const T=String($('#edT').value).trim()===''?0:num($('#edT').value);
+  if(String($('#edT').value).trim()!==''&&!(T>0)){err.textContent='الميزانية الكلية غير صحيحة.';return}
+  const sumB=out.filter(x=>!x.grp&&!x.free).reduce((s,x)=>s+x.budget,0);
+  if(T&&sumB>T+0.04){err.textContent='مجموع مبالغ الفئات ('+fmt(sumB)+') أكبر من الميزانية الكلية ('+fmt(T)+'). خفّضه أو زِد الميزانية الكلية.';return}
   const m=month(viewKey),used=new Set(m.exp.map(e=>e.c)),nl=out.filter(x=>!x.grp);
   const lost=m.cats.filter(x=>!x.grp&&used.has(x.id)&&!nl.some(r=>r.id===x.id));
   let map=null;
@@ -745,7 +828,7 @@ $('#edsave').onclick=()=>{
   }
   const mm=ensure(viewKey);
   if(map)mm.exp.forEach(e=>{if(map[e.c])e.c=map[e.c]});
-  mm.cats=out;save(viewKey);
+  mm.cats=out;if(T)mm.total=r2(T);else delete mm.total;save(viewKey);
   const cv=$('#cur').value;if(cv!==cur()){docs.settings={...(docs.settings||{}),cur:cv};save('settings')}
   $('#sheet').hidden=true;openG.clear();render();toast(map?'حُفظت الفئات ونُقلت المصاريف.':'حُفظت الميزانية.');
 };
@@ -755,14 +838,15 @@ function aiModeUI(){
   const c=ctx(viewKey),canRest=c.phase==='now'&&c.d>1;if(!canRest)aiMode='month';
   $('#aiM').hidden=!canRest;
   $('#aiM').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.m===aiMode)));
-  const S=sum(month(viewKey).exp);
+  const S=sum(effExp(viewKey));
   $('#aiMh').textContent=aiMode==='rest'?'اكتب المال الذي بقي معك الآن. سيُوزَّع على الأيام الباقية ('+days(c.D-c.d+1)+' مع اليوم)، ويُضاف إلى ما صرفته في كل بند ('+fmt(S)+' '+cur()+' حتى الآن).':'يُوزَّع المبلغ على الشهر كله ('+days(c.D)+').';
 }
 $('#aiM').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;aiMode=b.dataset.m;aiModeUI();$('#aiOut').innerHTML=''});
 $('#aiOpen').onclick=()=>{openEd();const w=$('#aiw');w.open=true;w.scrollIntoView({block:'start'});if(!aiPend)$('#aiA').focus()};
 function aiItems(rest){
   const m=month(viewKey),prev=docs[shiftKey(viewKey,-1)],gids=new Set(edRows.filter(r=>r.grp).map(r=>r.id));
-  const spent=(mm,id)=>mm?r2(mm.exp.filter(e=>e.c===id).reduce((s,e)=>s+e.a,0)):0;
+  const exNow=effExp(viewKey),exPrev=effExp(shiftKey(viewKey,-1));
+  const spent=(mm,id)=>mm?r2((mm===m?exNow:exPrev).filter(e=>e.c===id).reduce((s,e)=>s+e.a,0)):0;
   return edRows.filter(r=>!r.grp&&String(r.name).trim()).map(r=>{
     const g=r.p&&gids.has(r.p)?edRows.find(x=>x.id===r.p):null,b=num(r.budget);
     const o={id:r.id,name:(g?String(g.name).trim()+' › ':'')+String(r.name).trim(),type:r.kind==='d'?'daily (spread over the days)':'monthly lump (paid or bought once or twice)'};
@@ -850,6 +934,7 @@ $('#aiOut').addEventListener('click',e=>{
   if(e.target.id!=='aiApply'||!aiRes)return;
   const {fix,items,rest}=aiRes;
   edRows.forEach(r=>{const v=fix.map.get(r.id);if(!v)return;const it=items.find(i=>i.id===r.id);r.budget=String(rest?r2((it.spent_so_far_this_month||0)+v.amount):v.amount)});
+  $('#edT').value=rest?r2(sum(effExp(viewKey))+aiRes.A):aiRes.A;
   aiPend=null;try{localStorage.removeItem('masrofi.aipend')}catch(x){}$('#aiR').value='';
   renderEd();$('#aiw').open=false;$('#ederr').textContent='طُبّق الاقتراح على الخانات. راجعها ثم اضغط «حفظ الميزانية».';
   const first=$('#ed .er');if(first)first.scrollIntoView({block:'start'});
@@ -897,6 +982,7 @@ $('#rsFile').addEventListener('change',async e=>{
 });
 $('#rsb').onclick=()=>{let o=null;try{o=JSON.parse($('#rs').value)}catch(e){}if(!o){$('#bkmsg').textContent='النص الملصق ليس نسخة احتياطية صالحة.';return}restoreFrom(o)};
 function needMonth(){const v=window.masrofi&&window.masrofi.onView;if(v)try{v(viewKey)}catch(e){}}
+function spTag(e){return e.sp?`<span class="by">قسط ${e.part} من ${e.sn} · الكامل ${esc(fmt(e.full))}</span>`:''}
 function byTag(e){const me=window.masrofi&&window.masrofi.me;return e.by&&me&&e.by!==me?`<span class="by">${esc(e.by.split('@')[0])}</span>`:''}
 function maybeFirstRun(){if(loaded&&!firstShown&&!monthKeys().some(k=>docs[k].cats.length)){firstShown=true;openEd()}}
 
@@ -905,7 +991,7 @@ try{const s=localStorage.getItem(LK);if(s)localDocs=cleanAll(JSON.parse(s))}catc
 resetForm();render();
 setInterval(render,600000);
 
-window.masrofi={get docs(){return docs},setDocs(v){docs=v},clean,inherit:inheritCats,persist:persistLocal,render(){render()},setSync,toast,me:'',onPush:null,onView:null,
+window.masrofi={get docs(){return docs},setDocs(v){docs=v},clean,inherit:inheritCats,blank:blankMonth,persist:persistLocal,render(){render()},setSync,toast,me:'',onPush:null,onView:null,
   ready(){if(!loaded){loaded=true;render()}}};
 docs=localDocs;mode='local';loaded=!window.FIREBASE_CONFIG;setSync(okMsg());resetForm();render();
 if(window.FIREBASE_CONFIG)setTimeout(()=>window.masrofi.ready(),8000);else maybeFirstRun();

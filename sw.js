@@ -1,5 +1,5 @@
 // مصروفي — يعمل التطبيق دون إنترنت، ويجلب آخر نسخة من الملفات عند توفر الاتصال.
-const C = 'masrofi-v2';
+const C = 'masrofi-v4';
 const ASSETS = ['./', './index.html', './config.js', './sync.js', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
 const CDN = ['www.gstatic.com', 'fonts.googleapis.com', 'fonts.gstatic.com'];
 

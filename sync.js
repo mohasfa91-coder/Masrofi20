@@ -160,7 +160,7 @@ async function start() {
       for (const k of Object.keys(docs)) {
         if (k === 'settings') { ops.push([F.doc(ref, 'meta', 'settings'), docs.settings]); continue; }
         if (!/^m\d{4}-\d{2}$/.test(k)) continue;
-        ops.push([F.doc(ref, 'months', k), { cats: docs[k].cats }]);
+        ops.push([F.doc(ref, 'months', k), { cats: docs[k].cats, total: docs[k].total || 0 }]);
         for (const e of docs[k].exp) { if (!e.by) e.by = me; ops.push([F.doc(ref, 'exp', e.id), { ...e, m: k }]); }
       }
       for (let i = 0; i < ops.length; i += 400) {
@@ -185,7 +185,7 @@ async function start() {
     const docs = M.docs;
     for (const k of keys) {
       const list = M.clean(k, { cats: [], exp: by[k] }).exp;
-      if (!docs[k]) { if (!list.length) { loaded.add(k); continue; } docs[k] = { cats: M.inherit(k), exp: [] }; }
+      if (!docs[k]) { if (!list.length) { loaded.add(k); continue; } docs[k] = M.blank(k); }
       docs[k].exp = list;
       const s = synced[k] || (synced[k] = { cats: null, exp: new Map() });
       s.exp = new Map(list.map(e => [e.id, canon(e)]));
@@ -224,9 +224,10 @@ async function start() {
       snap.docs.forEach(d => {
         const k = d.id;
         if (!/^m\d{4}-\d{2}$/.test(k)) return;
-        const cats = M.clean(k, { cats: (d.data() || {}).cats, exp: [] }).cats;
-        docs[k] = { cats, exp: docs[k] ? docs[k].exp : [] };
-        (synced[k] || (synced[k] = { cats: null, exp: new Map() })).cats = canon(cats);
+        const raw = d.data() || {}, cl = M.clean(k, { cats: raw.cats, exp: [], total: raw.total });
+        docs[k] = { cats: cl.cats, exp: docs[k] ? docs[k].exp : [] };
+        if (cl.total) docs[k].total = cl.total;
+        (synced[k] || (synced[k] = { cats: null, exp: new Map() })).cats = canon({ cats: cl.cats, total: cl.total || 0 });
       });
       M.persist(); M.render(); M.ready();
       if (!expOn) {
@@ -237,8 +238,29 @@ async function start() {
           status(s2.metadata);
           M.persist(); M.render();
         }, werr));
+        unsubs.push(F.onSnapshot(F.query(F.collection(H(), 'exp'), F.where('sn', '>=', 2)), s3 => {
+          mergeSpread(s3.docs, keys);
+          M.persist(); M.render();
+        }, werr));
       }
     }, werr));
+  }
+
+  // مشتريات لعدة أشهر: تُجلب كلها مهما كان شهر شرائها، لأن أقساطها تُحسب في الأشهر التالية.
+  const spreadSeen = {};
+  function mergeSpread(snapDocs, mainKeys) {
+    const by = {}, docs = M.docs;
+    snapDocs.forEach(d => { const x = d.data(); if (!x || mainKeys.includes(x.m) || !/^m\d{4}-\d{2}$/.test(x.m || '')) return; (by[x.m] || (by[x.m] = [])).push({ ...x, id: d.id }); });
+    for (const k of new Set([...Object.keys(by), ...Object.keys(spreadSeen)])) {
+      const list = M.clean(k, { cats: [], exp: by[k] || [] }).exp, ids = new Set(list.map(e => e.id));
+      if (!docs[k]) { if (!list.length) { delete spreadSeen[k]; continue; } docs[k] = M.blank(k); }
+      const old = spreadSeen[k] || new Set();
+      docs[k].exp = [...docs[k].exp.filter(e => !(e.sn > 1) || (!ids.has(e.id) && !old.has(e.id))), ...list];
+      const s = synced[k] || (synced[k] = { cats: null, exp: new Map() });
+      old.forEach(id => { if (!ids.has(id)) s.exp.delete(id); });
+      list.forEach(e => s.exp.set(e.id, canon(e)));
+      spreadSeen[k] = ids;
+    }
   }
 
   function needMonth(k) {
@@ -265,8 +287,8 @@ async function start() {
     const m = M.docs[k];
     if (!m || !/^m\d{4}-\d{2}$/.test(k)) return;
     const s = synced[k] || (synced[k] = { cats: null, exp: new Map() });
-    const cc = canon(m.cats);
-    if (cc !== s.cats) { s.cats = cc; F.setDoc(F.doc(H(), 'months', k), { cats: m.cats }).catch(werr); }
+    const meta = { cats: m.cats, total: m.total || 0 }, cc = canon(meta);
+    if (cc !== s.cats) { s.cats = cc; F.setDoc(F.doc(H(), 'months', k), meta).catch(werr); }
     const ids = new Set();
     for (const e of m.exp) {
       ids.add(e.id);
