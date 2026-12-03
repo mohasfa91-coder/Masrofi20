@@ -16,7 +16,7 @@
 //
 // هذه القيم ليست سرية: الحماية تأتي من قواعد firestore.rules.
 
-window.FIREBASE_CONFIG = const firebaseConfig ={
+window.FIREBASE_CONFIG ={
 
   apiKey:"AIzaSyBUz3JBNy6jo1KPt7JjJeMbH-tg0FkN17g",
 
