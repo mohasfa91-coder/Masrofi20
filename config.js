@@ -16,4 +16,18 @@
 //
 // هذه القيم ليست سرية: الحماية تأتي من قواعد firestore.rules.
 
-window.FIREBASE_CONFIG = null;
+window.FIREBASE_CONFIG = const firebaseConfig ={
+
+  apiKey:"AIzaSyBUz3JBNy6jo1KPt7JjJeMbH-tg0FkN17g",
+
+  authDomain:"maarofi.firebaseapp.com",
+
+  projectId:"maarofi",
+
+  storageBucket:"maarofi.firebasestorage.app",
+
+  messagingSenderId:"60198083868",
+
+  appId:"1:60198083868:web:2488e51b0bdcb13d3eeed9"
+
+};;
